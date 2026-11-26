@@ -193,8 +193,8 @@ def test_a_ubx_fix_reports_its_age_so_consumers_can_trust_it():
     `fix_age_sec` was filled ONLY from NMEA (`ns.fix_age_sec(now=now)`), so on
     a Mini it stayed None forever and the authority discarded every fix the
     device ever produced.  On AC0G-ND that left hf-timestd computing WWV path
-    lengths from the CENTRE of grid EN16ov — 46.89583333, -96.79166667 —
-    while a 21-satellite fix read 46.9071213, -96.7926052.  1.26 km, which is
+    lengths from the CENTRE of grid EN16ov
+    while a 21-satellite fix placed the station 1.26 km from it, which is
     4.2 us of path error against a T6 floor of 0.11 us.
 
     A NAV-PVT solution decoded during THIS probe is ~0 s old by construction,

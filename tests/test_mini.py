@@ -425,8 +425,8 @@ def _resolved_pvt_payload(*, second: int = 45, nano: int = -250_000_000,
     p[16:20] = nano.to_bytes(4, "little", signed=True)
     p[20] = fix
     p[23] = sv
-    p[24:28] = (-967926052).to_bytes(4, "little", signed=True)
-    p[28:32] = (469071213).to_bytes(4, "little", signed=True)
+    p[24:28] = (-967916667).to_bytes(4, "little", signed=True)
+    p[28:32] = (468958333).to_bytes(4, "little", signed=True)
     p[36:40] = (282428).to_bytes(4, "little", signed=True)
     return bytes(p)
 
@@ -597,7 +597,7 @@ def test_reader_snapshot_is_updated_by_fed_frames():
     assert h.pll_locked is True
     assert h.gps_locked is True
     assert h.signal_loss_count == 3
-    assert h.latitude == pytest.approx(46.9071213, abs=1e-6)
+    assert h.latitude == pytest.approx(46.895833333333336, abs=1e-6)
     assert h.pps_utc_sec is not None and h.pps_utc_sec % 60 == 44
     assert h.naming_source == "ubx-nav-pvt"
     assert h.naming_sigma_ns == 25_000
