@@ -13,8 +13,8 @@ def _with_cs(body: str) -> str:
 
 
 # Real sentences captured live from an LBE-1421 on bee1 (2026-04-24).
-RMC_VALID = "$GNRMC,024825.40,A,3855.12213,N,09207.65474,W,0.001,,240426,,,D*73"
-GGA_FIX   = "$GNGGA,024825.40,3855.12213,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*7D"
+RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.65474,W,0.001,,240426,,,D*44"
+GGA_FIX   = "$GNGGA,024825.40,3856.2500,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*4A"
 GSA_3D    = "$GNGSA,A,3,10,32,23,28,02,24,25,12,31,01,,,0.91,0.48,0.77*10"
 
 # Synthetic sentences — valid checksums computed at test time so the
@@ -147,7 +147,7 @@ def test_rmc_populates_position():
     st = NmeaState()
     feed(st, RMC_VALID)
     assert st.latitude is not None and st.longitude is not None
-    assert abs(st.latitude - 38.9187) < 0.001
+    assert abs(st.latitude - 38.9375) < 0.001
     assert abs(st.longitude - (-92.1276)) < 0.001
     assert st.maidenhead(6) == "EM38ww"
 
@@ -168,12 +168,12 @@ def test_gga_no_fix_leaves_position_none():
 
 def test_to_maidenhead_known_points():
     # field/square/subsquare correctness against well-known locators
-    assert to_maidenhead(38.9187, -92.1277, 6) == "EM38ww"
+    assert to_maidenhead(38.9375, -92.125, 6) == "EM38ww"
     assert to_maidenhead(51.5, -0.1, 4) == "IO91"          # London
     assert to_maidenhead(-33.86, 151.21, 4) == "QF56"      # Sydney (S/E)
     assert to_maidenhead(0.0, 0.0, 4) == "JJ00"            # equator/prime-meridian
 
 
 def test_maidenhead_precision_arg():
-    assert len(to_maidenhead(38.9187, -92.1277, 4)) == 4
-    assert len(to_maidenhead(38.9187, -92.1277, 8)) == 8
+    assert len(to_maidenhead(38.9375, -92.125, 4)) == 4
+    assert len(to_maidenhead(38.9375, -92.125, 8)) == 8

@@ -24,8 +24,8 @@ from gpsdo_monitor.schema import PpsStudy
 from gpsdo_monitor.service import DeviceWorker, Service
 
 # Live NMEA captures from bee1's 1421 — same fixtures used by test_nmea.
-RMC_VALID = "$GNRMC,024825.40,A,3855.12213,N,09207.65474,W,0.001,,240426,,,D*73"
-GGA_FIX   = "$GNGGA,024825.40,3855.12213,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*7D"
+RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.65474,W,0.001,,240426,,,D*44"
+GGA_FIX   = "$GNGGA,024825.40,3856.2500,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*4A"
 GSA_3D    = "$GNGSA,A,3,10,32,23,28,02,24,25,12,31,01,,,0.91,0.48,0.77*10"
 
 
