@@ -57,16 +57,16 @@ notes.
 
 ## Hardware support matrix
 
-| Feature              | LBE-1420 | LBE-1421 | LBE-1423 | LBE-1425*  | LBE-Mini |
-|----------------------|:--------:|:--------:|:--------:|:----------:|:--------:|
-| HID status parse     | ✓        | ✓        | ✓        | ✓          | ✓        |
-| NMEA fix / sats      | —        | ✓ CDC    | ✓ CDC    | ✓ CDC      | ✓ NAV-PVT |
-| 1 PPS edge capture   | —        | ✓ DCD    | ✓ DCD    | ✓ DCD      | —        |
-| Firmware advisory    | —        | —        | —        | —          | ✓ MON-VER |
-| OUT2                 | —        | ✓        | ✓        | ✓          | —        |
-| Drive strength (mA)  | —        | —        | —        | —          | 8/16/24/32 |
-| Antenna bias (mA)    | ✓†       | —        | —        | ✓‡         | —        |
-| Max output           | 1.6 GHz  | 1.4 GHz  | 1.4 GHz  | 1.4 GHz§   | 810 MHz  |
+| Feature              | LBE-1420 | LBE-1421 | LBE-1423 | LBE-1425*  | LBE-Mini | 2210¶ |
+|----------------------|:--------:|:--------:|:--------:|:----------:|:--------:|:-----:|
+| HID status parse     | ✓        | ✓        | ✓        | ✓          | ✓        | ✓     |
+| NMEA fix / sats      | —        | ✓ CDC    | ✓ CDC    | ✓ CDC      | ✓ NAV-PVT | ✓ HID |
+| 1 PPS edge capture   | —        | ✓ DCD    | ✓ DCD    | ✓ DCD      | —        | —     |
+| Firmware advisory    | —        | —        | —        | —          | ✓ MON-VER | —    |
+| OUT2                 | —        | ✓        | ✓        | ✓          | —        | ✓     |
+| Drive strength (mA)  | —        | —        | —        | —          | 8/16/24/32 | read only |
+| Antenna bias (mA)    | ✓†       | —        | —        | ✓‡         | —        | —     |
+| Max output           | 1.6 GHz  | 1.4 GHz  | 1.4 GHz  | 1.4 GHz§   | 810 MHz  | —     |
 
 `*` LBE-1425 support is *experimental — untested on hardware*; the
 protocol is ported from `ringof/lbe-142x` reverse-engineering docs, not
@@ -76,6 +76,12 @@ David Goncalves on his own 1425 — not bench-verified here (the 1421's
 candidate byte 23 ships with its decode disabled; see
 [docs/PROTOCOL.md](docs/PROTOCOL.md)). `§` per 1421 protocol; the 1425
 doc notes asymmetric limits — unverified.
+`¶` the original Leo Bodnar GPSDO ("GPS Reference Clock", 1dd2:2210),
+published as `lbe-2210`: **read-only** (no writes of any kind). Outputs,
+enables and drive come from feature report 9; lock bits and NMEA from the
+interrupt-IN stream. A stream whose NMEA time stops advancing, or whose
+status report stays byte-identical, for 15 s is reported stale and its lock
+bits are not trusted (seen on a real unit). See `models/lbe_2210.py`.
 
 `set_frequency` is implemented for the whole family (the 1425 inherits
 it unchanged from the 1421). The Mini path solves the Si-synth divider

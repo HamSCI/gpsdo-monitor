@@ -531,6 +531,9 @@ class DeviceWorker:
             nav_clock=nav_clock,
             receiver_config=receiver_config,
             nav_pvt_rate_hz=raw.extras.get("nav_pvt_rate_hz"),
+            # Operator advice the model itself raised (lbe-2210: why its
+            # lock bits are not being trusted).
+            advisories=list(raw.extras.get("advisories") or []),
         )
         self.last_report = report
         return report

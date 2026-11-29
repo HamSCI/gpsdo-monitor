@@ -6,6 +6,7 @@ from gpsdo_monitor.models.base import GpsdoModel
 from gpsdo_monitor.models.lbe_1420 import Lbe1420
 from gpsdo_monitor.models.lbe_1421 import Lbe1421, Lbe1423
 from gpsdo_monitor.models.lbe_1425 import Lbe1425
+from gpsdo_monitor.models.lbe_2210 import Lbe2210
 from gpsdo_monitor.models.lbe_mini import LbeMini
 
 REGISTRY: dict[int, type[GpsdoModel]] = {
@@ -14,6 +15,7 @@ REGISTRY: dict[int, type[GpsdoModel]] = {
     Lbe1423.pid: Lbe1423,
     Lbe1425.pid: Lbe1425,
     LbeMini.pid: LbeMini,
+    Lbe2210.pid: Lbe2210,
 }
 
 

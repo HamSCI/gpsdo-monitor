@@ -41,6 +41,7 @@ PIDS: dict[int, str] = {
     0x226F: "lbe-1423",
     0x2269: "lbe-1425",
     0x2211: "lbe-mini",
+    0x2210: "lbe-2210",   # original "GPS Reference Clock": read-only driver
 }
 
 
@@ -78,10 +79,10 @@ def enumerate_lbe() -> list[HidCandidate]:
 def enumerate_unsupported_lbe() -> list[HidCandidate]:
     """Leo Bodnar HID devices whose PID has no driver here (PIDS).
 
-    Recognised as Leo Bodnar (vendor 1dd2) but not driven: e.g. the original
-    dual-output "GPS Reference Clock", 1dd2:2210 (KJ6MKI, 2026-11-12), which
-    used to make `detect` say "no Leo Bodnar devices found" while lsusb
-    listed it.  Its protocol is not implemented, and is not guessed at."""
+    Recognised as Leo Bodnar (vendor 1dd2) but not driven.  The original
+    dual-output "GPS Reference Clock", 1dd2:2210 (KJ6MKI, 2026-11-12), was
+    the first: it used to make `detect` say "no Leo Bodnar devices found"
+    while lsusb listed it.  It now has a read-only driver (lbe_2210)."""
     out: list[HidCandidate] = []
     for d in hid.enumerate(VID_LBE, 0):
         if d["product_id"] in PIDS:
