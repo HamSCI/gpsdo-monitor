@@ -168,6 +168,16 @@ class HidDevice:
             )
         return bytes(buf)
 
+    def feature_get_raw(self, report_id: int, length: int) -> bytes:
+        """Read a Feature report and return whatever came back, unchecked.
+
+        For a device whose reply length differs from the request: the
+        original LBE GPSDO (1dd2:2210) answers get_feature_report(9, 61)
+        with 60 bytes and no report-number byte (KPH2, 2026-11-29), which
+        feature_get's exact-length check would refuse.  The caller decides
+        what the bytes mean."""
+        return bytes(self._d.get_feature_report(report_id, length))
+
     # --- Interrupt IN (Mini UBX stream) ---------------------------------
     def read(self, length: int, timeout_ms: int | None = None) -> bytes:
         data = self._d.read(length, timeout_ms if timeout_ms is not None else 0)

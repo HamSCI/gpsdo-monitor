@@ -76,7 +76,8 @@ class _FakeHid:
     Once the list runs out the last report repeats, as KPH2's did."""
 
     def __init__(self, reports: list[bytes], clock: _Clock, *,
-                 path: bytes = b"/dev/hidraw-2210", step: float = 0.25) -> None:
+                 path: bytes = b"/dev/hidraw-2210", step: float = 0.25,
+                 config_reply: bytes = REPORT9) -> None:
         self.reports = list(reports)
         self.clock = clock
         self.step = step
@@ -84,12 +85,14 @@ class _FakeHid:
         self.feature_reads: list[tuple[int, int]] = []
         self.writes: list[tuple[int, bytes]] = []
         self._last = self.reports[-1] if self.reports else b""
+        self.config_reply = config_reply
 
-    def feature_get(self, report_id: int, length: int = 60) -> bytes:
+    def feature_get_raw(self, report_id: int, length: int) -> bytes:
         self.feature_reads.append((report_id, length))
         assert report_id == 9
-        # hidapi hands back the report number first on a numbered report.
-        return (bytes([9]) + REPORT9)[:length]
+        # The real unit (KPH2, cython-hidapi/libusb, 2026-11-29) answers
+        # get_feature_report(9, 61) with 60 bytes and NO leading 0x09.
+        return self.config_reply[:length]
 
     def feature_set(self, report_id: int, payload: bytes) -> None:   # pragma: no cover
         self.writes.append((report_id, payload))
@@ -313,3 +316,27 @@ def test_service_publishes_model_advisories():
     rep = w._assemble(raw, host="h", now=0.0, probe_age_sec=0.0)
     assert rep.a_level_hint == "A0"
     assert rep.advisories == raw.extras["advisories"] and rep.advisories
+
+
+# ── report 9 as the real unit returns it ────────────────────────────────────
+
+def test_real_60_byte_unnumbered_reply_decodes():
+    """KPH2's G41043: get_feature_report(9, 61) -> 60 bytes, payload at [0]."""
+    clock = _Clock()
+    m = _model(_reports(_live_stream(0, 5)), clock, config_reply=REPORT9)
+    m.get_status()                       # no short-read error
+    cfg = m._read_config()
+    assert len(cfg) == 60 and cfg[0] == 0x03
+
+
+def test_a_numbered_61_byte_reply_is_stripped():
+    clock = _Clock()
+    m = _model(_reports(_live_stream(0, 5)), clock, config_reply=bytes([9]) + REPORT9)
+    assert m._read_config() == REPORT9
+
+
+def test_hid_feature_get_raw_does_not_insist_on_the_asked_length():
+    from gpsdo_monitor.hid_xport import HidDevice
+    dev = HidDevice.__new__(HidDevice)
+    dev._d = type("D", (), {"get_feature_report": lambda self, rid, n: list(REPORT9)})()
+    assert dev.feature_get_raw(9, 61) == REPORT9

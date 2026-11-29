@@ -283,10 +283,16 @@ class Lbe2210(GpsdoModel):
         return t
 
     def _read_config(self) -> bytes:
-        # Ask for the report number plus 60 data bytes, then drop the number.
-        buf = self.hid.feature_get(CONFIG_REPORT_ID, CONFIG_REPORT_SIZE + 1)
-        if buf and buf[0] == CONFIG_REPORT_ID:
+        # Ask for 61 (room for a report number); the real unit answers 60
+        # bytes, unnumbered, payload at [0] (KPH2 G41043, cython-hidapi on
+        # libusb, 2026-11-29).  Strip a number only when one is there: a
+        # 61-byte reply starting 0x09 (byte 0 of the payload is the output-
+        # enable bits, 0..3, so it is never 0x09).
+        buf = self.hid.feature_get_raw(CONFIG_REPORT_ID, CONFIG_REPORT_SIZE + 1)
+        if len(buf) == CONFIG_REPORT_SIZE + 1 and buf[0] == CONFIG_REPORT_ID:
             buf = buf[1:]
+        if len(buf) < CONFIG_REPORT_SIZE:
+            raise OSError(f"report 9: got {len(buf)} bytes, expected {CONFIG_REPORT_SIZE}")
         return bytes(buf[:CONFIG_REPORT_SIZE])
 
     def _sample(self, tracker: _StreamTracker) -> None:
