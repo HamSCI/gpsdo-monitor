@@ -107,7 +107,7 @@ src/gpsdo_monitor/
     lbe_1421.py     # 1420 + NMEA CDC stream
     lbe_mini.py     # u-blox / UBX parser + signal-loss tracking
     lbe_2210.py     # original GPSDO (1dd2:2210): READ-ONLY; report 9 +
-                    #   interrupt-IN NMEA, frozen-stream staleness
+                    #   lock bits from the interrupt-IN status report
 deploy/             # systemd unit, tmpfiles, udev rules
 scripts/            # auxiliary scripts
 tests/              # byte-level model tests + integration
@@ -125,8 +125,8 @@ deploy.toml         # sigmond client manifest
 | Live-hardware coverage | ported (not validated) | ✓ | ported (not validated) | ported (not validated) |
 
 The original Leo Bodnar GPSDO (1dd2:2210, `lbe-2210`) has a read-only
-driver: no writes, and its lock bits are distrusted when its stream is
-stale (see the module docstring).
+driver: no writes; lock comes from status bytes 0-1, and the byte-identical
+status stream is normal for it (see the module docstring).
 
 The LBE-1421 is the actively-validated path. The other three drivers
 are byte-level-tested against captures from `bvernoux/lbe-142x` but

@@ -33,20 +33,17 @@ Status: interrupt-IN input report, 64 bytes, no report ID.
   2       0x00
   3..63   raw u-blox output (UBX and NMEA, in fragments)
 
-⛔ Byte 1 alone is not trusted.  KPH2's unit returned ~420 reads/s, every
-one byte-identical, with the RMC time stuck at 03:54:02 hours after the
-fact, while byte 1 still said "locked".  So get_status() samples the
-stream and calls it STALE -- and then reports nothing as locked -- when
-either
-
-  (a) the NMEA time (RMC or GGA) has not advanced for STREAM_STALE_SEC,
-      or was never seen to advance at all; or
-  (b) the status report has been byte-identical for STREAM_STALE_SEC.
-
-STREAM_STALE_SEC is the Mini's SNAPSHOT_STALE_SEC (15 s): the age past
-which that driver reads a snapshot as "saw nothing".  The service opens
-the device afresh every probe tick, so the stream history that (b) and
-the fix age need is kept per device path across opens (_StreamTracker).
+Lock state is bytes 0-1, as the open-source tools read them.  The rest of
+the report is NOT live: on KPH2's unit every report is byte-identical (the
+kernel's own /dev/hidraw shows the same, ~400 reports/s), and the u-blox
+text in it is a power-up snippet (a CFG-NAV5 ACK, a CFG-GNSS NAK, one RMC
+from the time of power-up).  An identical report is what a steadily locked
+unit sends; radiod on KPH2 measured the RX888 at +0.23 ppm against NTP over
+24 h, i.e. GPS-locked.  So no fix, satellites, position or fix age is taken
+from the snippet, and liveness is only "a status report was read": none
+within the read window reads as not locked.  A rise in the loss-of-lock
+count between probes is reported as an advisory.  (An earlier version
+called the identical stream stale and hid a good lock: 2026-11-29.)
 
 The device accepts writes (SET_FEATURE report 0); this driver sends none.
 """
@@ -55,12 +52,10 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import ClassVar
 
-from gpsdo_monitor import nmea
 from gpsdo_monitor.models.base import Capabilities, GpsdoModel, RawStatus
-from gpsdo_monitor.models.lbe_mini import SNAPSHOT_STALE_SEC
 from gpsdo_monitor.schema import Health, Outputs
 
 log = logging.getLogger(__name__)
@@ -74,9 +69,7 @@ OUT2_EN_BIT = 0x02
 SAT_UNLOCKED_BIT = 0x01
 PLL_UNLOCKED_BIT = 0x02
 
-STREAM_STALE_SEC = SNAPSHOT_STALE_SEC
 READ_TIMEOUT_MS = 50
-_LINE_BUF_MAX = 512          # longer than any NMEA sentence; anything more is junk
 
 
 def _u24(buf: bytes, off: int) -> int:
@@ -161,96 +154,10 @@ def decode_status(raw: bytes) -> Status2210 | None:
 
 
 @dataclass
-class _StreamTracker:
-    """Everything one device's stream has shown, across opens."""
+class _Tracker:
+    """Per device path, across opens: the last loss-of-lock count seen."""
 
-    last_report: bytes | None = None
-    last_report_mono: float | None = None     # newest read of any report
-    report_since_mono: float | None = None    # when last_report's content first appeared
-    status: Status2210 | None = None
-    line_buf: bytearray = field(default_factory=bytearray)
-    nmea: nmea.NmeaState = field(default_factory=nmea.NmeaState)
-    rmc_status: str | None = None
-    time_key: str | None = None
-    time_since_mono: float | None = None      # when time_key first appeared
-    time_advanced: bool = False               # seen at least one change of time
-
-    def ingest(self, raw: bytes, now: float) -> None:
-        st = decode_status(raw)
-        if st is None:
-            return
-        self.last_report_mono = now
-        if raw == self.last_report:
-            # A repeat carries nothing new.  Feeding it to the line
-            # assembler would splice the same fragment in again.
-            return
-        self.last_report = bytes(raw)
-        self.report_since_mono = now
-        self.status = st
-        self._feed_stream(st.stream, now)
-
-    def _feed_stream(self, data: bytes, now: float) -> None:
-        buf = self.line_buf
-        buf += data
-        while True:
-            start = buf.find(b"$")
-            if start < 0:
-                buf.clear()
-                return
-            nl = buf.find(b"\n", start)
-            if nl < 0:
-                del buf[:start]
-                if len(buf) > _LINE_BUF_MAX:
-                    buf.clear()
-                return
-            line = bytes(buf[start:nl]).strip()
-            del buf[:nl + 1]
-            try:
-                text = line.decode("ascii")
-            except UnicodeDecodeError:
-                continue
-            # The stream interleaves binary UBX; only checksummed
-            # sentences count.
-            if "*" not in text or not nmea.checksum_ok(text):
-                continue
-            self._sentence(text, now)
-
-    def _sentence(self, text: str, now: float) -> None:
-        nmea.feed(self.nmea, text)
-        fields = text[1:text.index("*")].split(",")
-        kind = fields[0][2:]
-        if kind not in ("RMC", "GGA") or len(fields) < 2 or not fields[1]:
-            return
-        if kind == "RMC" and len(fields) > 2:
-            self.rmc_status = fields[2]
-        key = fields[1]
-        if key != self.time_key:
-            if self.time_key is not None:
-                self.time_advanced = True
-            self.time_key = key
-            self.time_since_mono = now
-
-    def stale_reasons(self, now: float) -> list[str]:
-        if self.last_report_mono is None:
-            return ["no status report from the device"]
-        out = []
-        if (self.report_since_mono is not None
-                and now - self.report_since_mono > STREAM_STALE_SEC):
-            out.append(f"status report byte-identical for "
-                       f"{now - self.report_since_mono:.0f} s")
-        if self.time_since_mono is None:
-            out.append("no NMEA time (RMC/GGA) in the stream")
-        elif not self.time_advanced:
-            out.append(f"NMEA time {self.time_key} not seen to advance")
-        elif now - self.time_since_mono > STREAM_STALE_SEC:
-            out.append(f"NMEA time stuck at {self.time_key} for "
-                       f"{now - self.time_since_mono:.0f} s")
-        return out
-
-    def fix_age_sec(self, now: float) -> float | None:
-        if self.time_since_mono is None:
-            return None
-        return max(0.0, now - self.time_since_mono)
+    loss_count: int | None = None
 
 
 class Lbe2210(GpsdoModel):
@@ -260,12 +167,12 @@ class Lbe2210(GpsdoModel):
     # neither the CLI nor the service's attach-time drive assert touch it.
     capabilities = Capabilities(has_out2=True)
 
-    # Sampling window per get_status(); at 1 Hz NMEA a live receiver shows
-    # its time advancing two or three times in it.
-    nav_sample_sec: float = 3.0
+    # How long get_status() waits for one status report (the unit sends
+    # hundreds a second; none in this window means the device is silent).
+    read_window_sec: float = 1.0
 
     # Per device path, across opens (the service reopens every tick).
-    _streams: ClassVar[dict[object, _StreamTracker]] = {}
+    _streams: ClassVar[dict[object, _Tracker]] = {}
 
     def __init__(self, hid) -> None:
         super().__init__(hid)
@@ -275,11 +182,11 @@ class Lbe2210(GpsdoModel):
     def forget_streams(cls) -> None:
         cls._streams.clear()
 
-    def _tracker(self) -> _StreamTracker:
+    def _tracker(self) -> _Tracker:
         key = getattr(self.hid, "path", None) or id(self.hid)
         t = self._streams.get(key)
         if t is None:
-            t = self._streams[key] = _StreamTracker()
+            t = self._streams[key] = _Tracker()
         return t
 
     def _read_config(self) -> bytes:
@@ -295,24 +202,21 @@ class Lbe2210(GpsdoModel):
             raise OSError(f"report 9: got {len(buf)} bytes, expected {CONFIG_REPORT_SIZE}")
         return bytes(buf[:CONFIG_REPORT_SIZE])
 
-    def _sample(self, tracker: _StreamTracker) -> None:
-        deadline = self._monotonic() + self.nav_sample_sec
+    def _read_status(self) -> Status2210 | None:
+        deadline = self._monotonic() + self.read_window_sec
         while self._monotonic() < deadline:
-            raw = self.hid.read(STATUS_REPORT_SIZE, timeout_ms=READ_TIMEOUT_MS)
-            if raw:
-                tracker.ingest(raw, self._monotonic())
+            st = decode_status(self.hid.read(STATUS_REPORT_SIZE,
+                                             timeout_ms=READ_TIMEOUT_MS))
+            if st is not None:
+                return st
+        return None
 
     def get_status(self) -> RawStatus:
         cfg_buf = self._read_config()
         cfg = decode_config(cfg_buf)
         tracker = self._tracker()
-        self._sample(tracker)
-        now = self._monotonic()
-        reasons = tracker.stale_reasons(now)
-        stale = bool(reasons)
-        st = tracker.status
-        ns = tracker.nmea
-
+        st = self._read_status()
+        advisories: list[str] = []
         extras: dict[str, object] = {
             "out1_enabled": cfg.out1_enabled,
             "out2_enabled": cfg.out2_enabled,
@@ -322,40 +226,28 @@ class Lbe2210(GpsdoModel):
                 "nc2_ls": cfg.nc2_ls, "skew": cfg.skew, "bwsel": cfg.bwsel,
             },
             "status_flags_raw": st.flags_raw if st is not None else None,
-            "stream_stale": stale,
-            "advisories": [],
+            "advisories": advisories,
         }
-        if stale:
-            msg = ("lbe-2210 status stream stale (" + "; ".join(reasons)
-                   + "): lock bits not trusted")
-            extras["advisories"] = [msg]
+        outputs_on = cfg.out1_enabled and cfg.out2_enabled
+        if st is None:
+            msg = (f"lbe-2210: no status report within {self.read_window_sec:g} s; "
+                   f"lock unknown")
+            advisories.append(msg)
             log.debug("%s", msg)
-            # Same reading as the Mini's stale snapshot: PLL unknown reads
-            # as not locked, GPS as unknown, and no fix, sats or position.
-            health = Health(
-                pll_locked=False,
-                outputs_enabled=cfg.out1_enabled and cfg.out2_enabled,
-                fix_age_sec=tracker.fix_age_sec(now),
-                antenna_ok=None,
-                signal_loss_count=None,
-                gps_locked=None,
-            )
+            health = Health(pll_locked=False, outputs_enabled=outputs_on,
+                            antenna_ok=None, signal_loss_count=None,
+                            gps_locked=None)
         else:
-            assert st is not None
-            have_pos = st.gps_locked and tracker.rmc_status != "V"
-            health = Health(
-                pll_locked=st.pll_locked,
-                outputs_enabled=cfg.out1_enabled and cfg.out2_enabled,
-                gps_fix=ns.gps_fix,
-                sats_used=ns.sats_used,
-                fix_age_sec=tracker.fix_age_sec(now),
-                latitude=ns.latitude if have_pos else None,
-                longitude=ns.longitude if have_pos else None,
-                altitude_m=ns.altitude_m if have_pos else None,
-                antenna_ok=None,
-                signal_loss_count=st.loss_of_lock_count,
-                gps_locked=st.gps_locked,
-            )
+            prev = tracker.loss_count
+            if prev is not None and st.loss_of_lock_count != prev:
+                advisories.append(
+                    f"lbe-2210: loss-of-lock count {prev} -> "
+                    f"{st.loss_of_lock_count} since the last probe")
+            tracker.loss_count = st.loss_of_lock_count
+            health = Health(pll_locked=st.pll_locked, outputs_enabled=outputs_on,
+                            antenna_ok=None,
+                            signal_loss_count=st.loss_of_lock_count,
+                            gps_locked=st.gps_locked)
         power = "low" if cfg.drive_ma <= 8 else "normal"
         outputs = Outputs(
             out1_hz=cfg.out1_hz,

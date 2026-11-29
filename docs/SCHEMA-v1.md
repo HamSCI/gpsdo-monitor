@@ -186,10 +186,9 @@ does not guess. `out1_hz` and `out2_hz` stay `null` on an MVR.
 the device's current state. The MVR emits: loop not LOCKED; GPS without a
 fix; no 27 MHz on CLK0 or CLK1 (with both values); position unavailable
 (naming `gpsdo-monitor mvr passthrough on --persist`); firmware HALTED.
-The lbe-2210 emits one line when its status stream is stale (NMEA time not
-advancing, or the status report byte-identical, for 15 s); its lock bits are
-then not trusted and `health.pll_locked` reads false, `health.gps_locked`
-null.  Every other model publishes `[]` for now.
+The lbe-2210 emits one line when it sends no status report within its read
+window (then `health.pll_locked` reads false and `health.gps_locked` null), and
+one when its loss-of-lock count has changed since the previous probe.  Every other model publishes `[]` for now.
 
 ### `mvr`
 

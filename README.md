@@ -78,10 +78,11 @@ candidate byte 23 ships with its decode disabled; see
 doc notes asymmetric limits — unverified.
 `¶` the original Leo Bodnar GPSDO ("GPS Reference Clock", 1dd2:2210),
 published as `lbe-2210`: **read-only** (no writes of any kind). Outputs,
-enables and drive come from feature report 9; lock bits and NMEA from the
-interrupt-IN stream. A stream whose NMEA time stops advancing, or whose
-status report stays byte-identical, for 15 s is reported stale and its lock
-bits are not trusted (seen on a real unit). See `models/lbe_2210.py`.
+enables and drive come from feature report 9; GPS and PLL lock and the
+loss-of-lock count from bytes 0-1 of the interrupt-IN status report. The rest
+of that report is a power-up snapshot of the u-blox output, not live data, so
+no fix, satellites or position are published; a unit that sends no status
+report reads as lock unknown. See `models/lbe_2210.py`.
 
 `set_frequency` is implemented for the whole family (the 1425 inherits
 it unchanged from the 1421). The Mini path solves the Si-synth divider

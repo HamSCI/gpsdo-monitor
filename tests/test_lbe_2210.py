@@ -17,7 +17,6 @@ from gpsdo_monitor.discovery import match
 from gpsdo_monitor.health import classify
 from gpsdo_monitor.hid_xport import PIDS, HidCandidate
 from gpsdo_monitor.models.lbe_2210 import (
-    STREAM_STALE_SEC,
     Lbe2210,
     decode_config,
 )
@@ -183,24 +182,28 @@ def test_unlock_bits_are_set_means_unlocked():
     assert st.gps_locked is True and st.pll_locked is False
 
 
-def test_live_stream_is_fresh_and_locked():
+def test_kph2_identical_stream_reads_locked():
+    """KPH2 2026-11-29: every report byte-identical (the kernel's hidraw too),
+    the u-blox text a power-up snippet, bits locked -- and radiod measured the
+    RX888 GPS-locked.  Byte-identical is what a steadily locked unit sends."""
     clock = _Clock()
-    m = _model(_reports(_live_stream(0, 5)), clock)
+    frozen = _reports(_rmc("035402.00").encode())[0]
+    m = _model([frozen], clock)
     raw = m.get_status()
     h = raw.health
     assert h.pll_locked is True and h.gps_locked is True
     assert h.signal_loss_count == 0
-    assert h.fix_age_sec is not None and h.fix_age_sec < 3.0
-    assert h.sats_used == 9
-    assert abs(h.latitude - 38.5) < 1e-9 and abs(h.longitude + 93.0) < 1e-9
-    assert raw.extras["stream_stale"] is False
     assert raw.extras["status_flags_raw"] == 0x0C
+    assert raw.extras["advisories"] == []
+    # Nothing is taken from the power-up snippet.
+    assert h.latitude is None and h.longitude is None
+    assert h.sats_used is None and h.fix_age_sec is None
     a, reason = classify(h, PpsStudy(), probe_age_sec=0, probe_interval_sec=10,
                          pps_expected=False)
-    assert a == "A1", reason
+    assert a != "A0", reason
 
 
-def test_flags_unlocked_on_a_live_stream():
+def test_flags_unlocked():
     clock = _Clock()
     m = _model(_reports(_live_stream(0, 5), lol=2, flags=0x0E), clock)
     h = m.get_status().health
@@ -208,77 +211,22 @@ def test_flags_unlocked_on_a_live_stream():
     assert h.signal_loss_count == 2
 
 
-# --- staleness ----------------------------------------------------------
-
-
-def test_frozen_stream_is_stale_even_though_byte1_says_locked():
-    """KPH2: every read byte-identical, RMC time stuck, bits say locked."""
-    clock = _Clock()
-    frozen = _reports(_rmc("035402.00").encode())[0]
-    m = _model([frozen], clock)
-    raw = m.get_status()
-    h = raw.health
-    assert raw.extras["stream_stale"] is True
-    assert h.pll_locked is False          # Mini convention: unknown reads as not locked
-    assert h.gps_locked is None
-    assert h.latitude is None and h.longitude is None
-    assert any("2210" in a or "stale" in a for a in raw.extras["advisories"])
-    a, _ = classify(h, PpsStudy(), probe_age_sec=0, probe_interval_sec=10,
-                    pps_expected=False)
-    assert a == "A0"
-
-
-def test_identical_reports_across_probes_go_stale_after_threshold():
-    """A device whose stream advanced once, then froze: later probes see the
-    same report, and after STREAM_STALE_SEC it is stale."""
-    clock = _Clock()
-    reports = _reports(_live_stream(0, 5))
-    m = _model(reports, clock)
-    assert m.get_status().extras["stream_stale"] is False
-    # New probe (the service opens per tick); same device path; the stream
-    # now repeats its last report forever.
-    last = reports[-1]
-    clock.t += STREAM_STALE_SEC + 1
-    m2 = Lbe2210(_FakeHid([last], clock))
-    m2._monotonic = clock
-    raw = m2.get_status()
-    assert raw.extras["stream_stale"] is True
-    assert raw.health.pll_locked is False and raw.health.gps_locked is None
-    assert raw.health.fix_age_sec > STREAM_STALE_SEC
-
-
-def test_rmc_time_that_stops_advancing_is_stale():
-    """Reports keep changing (so the identical-report rule alone would pass)
-    but the NMEA time repeats: nothing new is coming out of the receiver."""
-    clock = _Clock()
-    s = (_rmc("035402.00").encode() + _gga("035402.00").encode()) * 12
-    reports = _reports(s)
-    assert len(set(reports)) > 1
-    m = _model(reports, clock)
-    raw = m.get_status()
-    assert raw.extras["stream_stale"] is True
-    assert raw.health.gps_locked is None
-
-
-def test_advancing_rmc_across_probes_stays_fresh():
-    clock = _Clock()
-    m = _model(_reports(_live_stream(0, 5)), clock)
-    assert m.get_status().extras["stream_stale"] is False
-    clock.t += 7.0
-    m2 = Lbe2210(_FakeHid(_reports(_live_stream(20, 5)), clock))
-    m2._monotonic = clock
-    raw = m2.get_status()
-    assert raw.extras["stream_stale"] is False
-    assert raw.health.pll_locked is True and raw.health.gps_locked is True
-
-
-def test_no_reports_at_all_is_stale():
+def test_no_status_report_is_lock_unknown():
     clock = _Clock()
     m = _model([], clock)
     m.hid._last = b""
     raw = m.get_status()
-    assert raw.extras["stream_stale"] is True
     assert raw.health.gps_locked is None and raw.health.pll_locked is False
+    assert any("no status report" in a for a in raw.extras["advisories"])
+
+
+def test_loss_of_lock_count_rise_is_an_advisory():
+    clock = _Clock()
+    assert _model(_reports(b"x", lol=0), clock).get_status().extras["advisories"] == []
+    m2 = Lbe2210(_FakeHid(_reports(b"x", lol=2), clock))   # same device path
+    m2._monotonic = clock
+    adv = m2.get_status().extras["advisories"]
+    assert len(adv) == 1 and "0 -> 2" in adv[0]
 
 
 # --- registration / discovery -------------------------------------------
@@ -304,11 +252,12 @@ def test_discovery_picks_the_2210():
 
 
 def test_service_publishes_model_advisories():
-    """The stale reason reaches the published report's `advisories`."""
+    """A model advisory (here: no status report) reaches the report."""
     from gpsdo_monitor.config import Config, DeclaredDevice
     clock = _Clock()
-    frozen = _reports(_rmc("035402.00").encode())[0]
-    raw = _model([frozen], clock).get_status()
+    m = _model([], clock)
+    m.hid._last = b""
+    raw = m.get_status()
     w = service.DeviceWorker(
         candidate=HidCandidate(path=b"/dev/hidraw0", vid=0x1DD2, pid=0x2210,
                                serial="G40328", product="", manufacturer=""),
