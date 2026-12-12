@@ -17,6 +17,15 @@ error.
 
 One host, one LBE device attached, one radiod. Zero config required.
 
+With no `[[monitor.device]]` entry, the daemon matches the single attached
+device and declares that it governs the host's radiod, read from
+`/etc/radio/radiod@<id>.conf`, so the report carries
+`governs = ["radiod:<id>"]`.  It names a radiod only when the host has exactly
+one.  With two or more, one GPSDO may drive only some of them, and naming them
+all would declare a free-running RX888 locked; the daemon then declares none,
+logs a warning once, and the operator names them in `[[monitor.device]]`
+`governs` (Cases B-D).
+
 ```toml
 # /etc/gpsdo-monitor/config.toml
 [monitor]
