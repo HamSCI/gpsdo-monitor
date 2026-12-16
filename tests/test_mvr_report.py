@@ -17,8 +17,8 @@ from gpsdo_monitor.mvr import MvrCandidate, MvrState, build_report, feed_line
 
 N8UR_STATUS = ("[110100] GPS: DGPS fix, 12 sats | Loop: LOCKED | "
                "CLK0 27000000Hz CLK1 27000000Hz CLK2 off")
-RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.65474,W,0.001,,240426,,,D*44"
-GGA_FIX = "$GNGGA,024825.40,3856.2500,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*4A"
+RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.50000,W,0.001,,240426,,,D*45"
+GGA_FIX = "$GNGGA,024825.40,3856.2500,N,09207.50000,W,2,10,0.48,250.0,M,-30.7,M,,0000*4B"
 GSA_3D = "$GNGSA,A,3,10,32,23,28,02,24,25,12,31,01,,,0.91,0.48,0.77*10"
 
 CAND = MvrCandidate(path=b"/dev/ttyACM1", vid=0x2E8A, pid=0x000A,
@@ -85,9 +85,9 @@ def test_report_with_passthrough_carries_position_from_nmea():
     assert h["gps_fix"] == "3D"
     assert h["sats_used"] == 10
     assert h["latitude"] == pytest.approx(38.9375, abs=1e-6)
-    assert h["longitude"] == pytest.approx(-92.127579, abs=1e-6)
+    assert h["longitude"] == pytest.approx(-92.125, abs=1e-6)
     assert h["grid"] == "EM38ww"
-    assert h["altitude_m"] == pytest.approx(265.6)
+    assert h["altitude_m"] == pytest.approx(250.0)
     assert h["fix_age_sec"] is not None
     assert not any("passthrough" in a for a in doc["advisories"])
     assert doc["mvr"]["passthrough"] is True

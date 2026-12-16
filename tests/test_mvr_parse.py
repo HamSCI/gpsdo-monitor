@@ -24,8 +24,8 @@ DOC_STATUS = "[123] GPS: GPS fix, 9 sats | Loop: LOCKED | CLK0 27000000Hz CLK1 o
 BANNER = "=== MVR GPSDO B Firmware v20261008.1 (built Oct  8 2026 09:50:46) ==="
 
 # Live captures from bee1's LBE-1421 (also used by test_nmea / test_service).
-RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.65474,W,0.001,,240426,,,D*44"
-GGA_FIX = "$GNGGA,024825.40,3856.2500,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*4A"
+RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.50000,W,0.001,,240426,,,D*45"
+GGA_FIX = "$GNGGA,024825.40,3856.2500,N,09207.50000,W,2,10,0.48,250.0,M,-30.7,M,,0000*4B"
 GSA_3D = "$GNGSA,A,3,10,32,23,28,02,24,25,12,31,01,,,0.91,0.48,0.77*10"
 
 # The notes' own $PMVR examples (checksums verified against the XOR rule).
@@ -261,7 +261,7 @@ def test_mixed_passthrough_stream():
     assert st.nmea.gps_fix == "3D"
     assert st.nmea.sats_used == 10
     assert st.nmea.latitude == pytest.approx(38.9375, abs=1e-6)
-    assert st.nmea.longitude == pytest.approx(-92.127579, abs=1e-6)
+    assert st.nmea.longitude == pytest.approx(-92.125, abs=1e-6)
     assert st.nmea.maidenhead() == "EM38ww"
     assert st.last_nmea_mono == 100.0
 

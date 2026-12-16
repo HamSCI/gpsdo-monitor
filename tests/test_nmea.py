@@ -13,8 +13,8 @@ def _with_cs(body: str) -> str:
 
 
 # Real sentences captured live from an LBE-1421 on bee1 (2026-04-24).
-RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.65474,W,0.001,,240426,,,D*44"
-GGA_FIX   = "$GNGGA,024825.40,3856.2500,N,09207.65474,W,2,10,0.48,265.6,M,-30.7,M,,0000*4A"
+RMC_VALID = "$GNRMC,024825.40,A,3856.2500,N,09207.50000,W,0.001,,240426,,,D*45"
+GGA_FIX   = "$GNGGA,024825.40,3856.2500,N,09207.50000,W,2,10,0.48,250.0,M,-30.7,M,,0000*4B"
 GSA_3D    = "$GNGSA,A,3,10,32,23,28,02,24,25,12,31,01,,,0.91,0.48,0.77*10"
 
 # Synthetic sentences — valid checksums computed at test time so the
@@ -148,7 +148,7 @@ def test_rmc_populates_position():
     feed(st, RMC_VALID)
     assert st.latitude is not None and st.longitude is not None
     assert abs(st.latitude - 38.9375) < 0.001
-    assert abs(st.longitude - (-92.1276)) < 0.001
+    assert abs(st.longitude - (-92.125)) < 0.001
     assert st.maidenhead(6) == "EM38ww"
 
 
